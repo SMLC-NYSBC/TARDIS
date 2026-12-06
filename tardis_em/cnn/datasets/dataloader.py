@@ -76,7 +76,7 @@ class CNNDataset(Dataset):
             splitext(file)[1]
             for file in listdir(img_dir)[:5]
             if not file.startswith(".")
-        ][1]
+        ][0]
 
     def __len__(self):
         return len(self.ids)

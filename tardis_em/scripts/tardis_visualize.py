@@ -11,7 +11,8 @@
 import click
 import numpy as np
 from tardis_em.utils.visualize_pc import VisualizeFilaments, VisualizePointCloud
-from tardis_em.utils.load_data import ImportDataFromAmira, load_mrc_file, load_am
+from tardis_em.utils.load_data import load_mrc_file
+from tardis_em_analysis.amira import ImportDataFromAmira, load_am
 import tifffile.tifffile as tif
 from tardis_em._version import version
 

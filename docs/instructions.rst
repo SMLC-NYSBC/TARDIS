@@ -15,7 +15,7 @@ Install TARDIS using the newest released package from `Github <https://github.co
 
 .. code-block:: bash
 
-    conda create -n tardis python=3.11
+    conda create -n tardis python=3.14
     conda activate tardis
 
 2. Install pytorch with GPU support as per Pytorch official website: https://pytorch.org/get-started/locally/
@@ -60,7 +60,7 @@ Now you can create a new conda environment:
 
 .. code-block:: bash
 
-    conda create -n <env_name> python=3.11
+    conda create -n <env_name> python=3.14
 
 
 And to use it, you need to active it:

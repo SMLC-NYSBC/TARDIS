@@ -11,26 +11,17 @@
 import os
 
 import numpy as np
-import pytest
 import torch
 
+from tardis_em.cnn.cnn import build_cnn_network
+from tardis_em.cnn.utils.utils import check_model_dict
+from tardis_em.utils.dataset import build_test_dataset
 from tardis_em.utils.device import get_device
 from tardis_em.utils.errors import TardisError
 from tardis_em.utils.export_data import NumpyToAmira
-from tardis_em.utils.load_data import (
-    load_am,
-    load_tiff,
-    ImportDataFromAmira,
-    load_mrc_file,
-)
+from tardis_em.utils.load_data import load_tiff, load_mrc_file
 from tardis_em.utils.logo import TardisLogo
-from tardis_em_analysis.filament_utils import sort_segment, cut_150_degree
-from tardis_em_analysis.spatial_graph_utils import compare_splines_probability
-from tardis_em_analysis.geometry_metrics import (
-    angle_between_vectors,
-    tortuosity,
-    total_length,
-)
+from tardis_em.utils.predictor import Predictor, resolve_normalize_px
 from tardis_em.utils.utils import EarlyStopping
 
 
@@ -140,40 +131,6 @@ def test_rec_mrc():
     assert px == 23.2
 
 
-def test_am():
-    am, px, ps, trans = load_am(am_file="./tests/test_data/data_type/am2D.am")
-
-    assert am.shape == (64, 32)
-    assert am.dtype == np.uint8
-    assert px == 23.2
-    assert np.all(trans == np.array((0, 0, 4640)))
-
-    am, px, ps, trans = load_am(am_file="./tests/test_data/data_type/am3D.am")
-
-    assert am.shape == (8, 256, 256)
-    assert am.dtype == np.uint8
-    assert px == 92.8
-
-
-def test_am_sg():
-    am = ImportDataFromAmira(
-        src_am="./tests/test_data/data_type/am3D.CorrelationLines.am",
-        src_img="./tests/test_data/data_type/am3D.am",
-    )
-    segments = am.get_segmented_points()
-    assert segments.shape == (10, 4)
-
-    point = am.get_points()
-    assert point.shape == (10, 3)
-
-    image, px = am.get_image()
-    assert image.shape == (8, 256, 256)
-    assert image.dtype == np.uint8
-
-    px = am.get_pixel_size()
-    assert px == 92.8
-
-
 # TEST utils.py
 def test_early_stop():
     er_stop = EarlyStopping()
@@ -201,165 +158,95 @@ def test_early_stop():
     assert er_stop.counter == 1
 
 
-def test_compare_splines_probability():
-    # Test with matching splines
-    spline_tardis = np.array([[0, 0, 0], [1, 1, 1], [2, 2, 2]])
-    spline_amira = np.array([[1, 1, 1], [2, 2, 2], [3, 3, 3]])
-    threshold = 1
-    assert (
-        round(compare_splines_probability(spline_tardis, spline_amira, threshold), 2)
-        == 0.67
+# TEST predictor.py
+def test_resolve_normalize_px():
+    # The user's value comes first, and 0 turns rescaling off
+    assert resolve_normalize_px(20.0, 10.0, 15) == 20.0
+    assert resolve_normalize_px(0.0, 10.0, 15) is None
+
+    # Then the pixel size stored in the checkpoint, then the default
+    assert resolve_normalize_px(None, 10.0, 15) == 10.0
+    assert resolve_normalize_px(None, None, 15) == 15
+    assert resolve_normalize_px(None, None, None) is None
+
+
+def test_predictor_reads_train_px():
+    structure = {
+        "cnn_type": "unet",
+        "classification": False,
+        "in_channel": 1,
+        "out_channel": 1,
+        "img_size": 32,
+        "dropout": None,
+        "num_conv_layers": 2,
+        "conv_scaler": 4,
+        "conv_kernel": 3,
+        "conv_padding": 1,
+        "maxpool_kernel": 2,
+        "layer_components": "3gcl",
+        "attn_features": False,
+        "num_group": 4,
+        "prediction": False,
+        "train_px": 12.5,
+    }
+    assert check_model_dict(structure)["img_size"] == 32
+    assert check_model_dict(structure)["train_px"] == 12.5
+
+    model = build_cnn_network(
+        "unet", check_model_dict(structure), img_size=32, prediction=False
     )
-
-    # Test with non-matching splines
-    spline_tardis = np.array([[0, 0], [1, 1], [2, 2]])
-    spline_amira = np.array([[4, 4], [5, 5], [6, 6]])
-    threshold = 1
-    assert compare_splines_probability(spline_tardis, spline_amira, threshold) == 0.0
-
-    # Test with matching splines and threshold set too high
-    spline_tardis = np.array([[0, 0], [1, 1], [2, 2]])
-    spline_amira = np.array([[1, 1], [2, 2], [3, 3]])
-    threshold = 10
-    assert compare_splines_probability(spline_tardis, spline_amira, threshold) == 1.0
-
-    # Test with matching splines and threshold set too low
-    spline_tardis = np.array(
-        [[0, 0, 0], [1, 1, 1], [2, 2, 2], [4, 4, 4], [5, 5, 5], [6, 6, 6]]
+    predictor = Predictor(
+        device="cpu",
+        checkpoint={
+            "model_struct_dict": structure,
+            "model_state_dict": model.state_dict(),
+        },
+        img_size=32,
     )
-    spline_amira = np.array([[1, 1, 1], [2, 2, 2], [3, 3, 3]])
-    threshold = 1
-    assert (
-        round(compare_splines_probability(spline_tardis, spline_amira, threshold), 2)
-        == 0.33
-    )
-
-    # Test with matching splines and threshold set too low
-    spline_tardis = np.array([[1, 1, 1], [2, 2, 2], [4, 4, 4]])
-    spline_amira = np.array(
-        [[0, 0, 0], [1, 1, 1], [2, 2, 2], [4, 4, 4], [5, 5, 5], [6, 6, 6]]
-    )
-    threshold = 1
-    assert (
-        round(compare_splines_probability(spline_tardis, spline_amira, threshold), 2)
-        == 1.0
-    )
-
-    # Test with empty spline
-    spline_tardis = np.array([[0, 0], [1, 1], [2, 2]])
-    spline_amira = np.array([])
-    threshold = 1
-    assert compare_splines_probability(spline_tardis, spline_amira, threshold) == 0.0
+    assert predictor.train_px == 12.5
 
 
-# TEST spatial_graph_utils.py
-def test_sort_segment():
-    # Define an example point cloud with unsorted points
-    unsorted_points = np.array([[1, 2, 3], [4, 5, 6], [2, 3, 4], [3, 4, 5]])
-
-    # Call the sort_segment function
-    sorted_points = sort_segment(unsorted_points)
-
-    # Define what the expected output should be for the given input
-    expected_output = np.array([[1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5, 6]])
-
-    # Assert that the output from the function matches the expected output
-    np.testing.assert_array_equal(sorted_points, expected_output)
+# TEST dataset.py
+def _make_patches(root, names):
+    for folder in ("train", "test"):
+        for sub in ("imgs", "masks"):
+            os.makedirs(root / folder / sub, exist_ok=True)
+    for name in names:
+        (root / "train" / "imgs" / f"{name}.mrc").touch()
+        (root / "train" / "masks" / f"{name}_mask.mrc").touch()
 
 
-def test_tortuosity():
-    # Define an example set of coordinates representing a straight line
-    straight_line = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0]])
-    # Tortuosity of a straight line should be 1
-    assert tortuosity(straight_line) == pytest.approx(1.0, abs=1e-6)
-
-    # Define an example set of coordinates representing a curved path
-    curved_path = np.array([[0, 0, 0], [1, 1, 0], [2, 0, 0]])
-    # Tortuosity of a curved path should be greater than 1
-    assert tortuosity(curved_path) > 1.0
-
-    # Test with only one point (should return 1.0)
-    one_point = np.array([[0, 0, 0]])
-    assert tortuosity(one_point) == 1.0
-
-    # Test with no points (should return 1.0)
-    no_points = np.array([])
-    assert tortuosity(no_points) == 1.0
+def _list(root, folder, sub):
+    return sorted(os.listdir(root / folder / sub))
 
 
-def test_total_length():
-    # Define an example set of coordinates representing a straight line
-    straight_line = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0]])
-    # Total length of a straight line should be equal to the distance between the first and last point
-    assert total_length(straight_line) == pytest.approx(2.0, abs=1e-6)
+def test_build_test_dataset_small(tmp_path):
+    # Three images with three patches each used to give an empty test set
+    _make_patches(tmp_path, [f"{i}_{j}" for i in range(3) for j in range(3)])
+    build_test_dataset(dataset_dir=str(tmp_path), dataset_no=3)
 
-    # Define an example set of coordinates representing a curved path
-    curved_path = np.array([[0, 0, 0], [1, 1, 0], [2, 0, 0]])
-    # Total length of a curved path should be greater than the distance between the first and last point
-    assert total_length(curved_path) > 2.0
-
-    # Test with only one point (should return 0.0)
-    one_point = np.array([[0, 0, 0]])
-    assert total_length(one_point) == 0.0
+    test_imgs = _list(tmp_path, "test", "imgs")
+    assert len(test_imgs) >= 1
+    assert len(_list(tmp_path, "train", "imgs")) == 9 - len(test_imgs)
+    assert _list(tmp_path, "test", "masks") == [f"{n[:-4]}_mask.mrc" for n in test_imgs]
 
 
-def test_angle_between_vectors():
-    # Test with perpendicular vectors
-    v1 = np.array([1, 0, 0])
-    v2 = np.array([0, 1, 0])
-    assert angle_between_vectors(v1, v2) == 90.0
+def test_build_test_dataset_edge_cases(tmp_path):
+    # A single patch stays for training
+    _make_patches(tmp_path / "one", ["0_0"])
+    build_test_dataset(dataset_dir=str(tmp_path / "one"), dataset_no=1)
+    assert _list(tmp_path / "one", "train", "imgs") == ["0_0.mrc"]
+    assert _list(tmp_path / "one", "test", "imgs") == []
 
-    # Test with parallel vectors
-    v1 = np.array([1, 0, 0])
-    v2 = np.array([2, 0, 0])
-    assert angle_between_vectors(v1, v2) == 0.0
-
-    # Test with anti-parallel vectors
-    v1 = np.array([1, 0, 0])
-    v2 = np.array([-1, 0, 0])
-    assert angle_between_vectors(v1, v2) == 180.0
-
-    # Test with vectors at 45 degrees
-    v1 = np.array([1, 0, 0])
-    v2 = np.array([1, 1, 0])
-    assert angle_between_vectors(v1, v2) == pytest.approx(45.0, abs=1e-6)
-
-    # Test with negative values
-    v1 = np.array([-1, 0, 0])
-    v2 = np.array([0, -1, 0])
-    assert angle_between_vectors(v1, v2) == 90.0
+    # No patches, as in DIST training: nothing to move
+    _make_patches(tmp_path / "none", [])
+    build_test_dataset(dataset_dir=str(tmp_path / "none"), dataset_no=0)
+    assert _list(tmp_path / "none", "test", "imgs") == []
 
 
-def test_cut_150_degree():
-    # Define a segment with a sharp angle that should be cut
-    segments = np.array(
-        [
-            [0, 0, 0, 0],
-            [0, 1, 0, 0],
-            [0, 1, 1, 0],
-            [0, 2, 1, 0],
-        ]
-    )
+def test_build_test_dataset_groups_by_image_number(tmp_path):
+    # Patches of image 1 start with "1_"; patches of image 10 must not join them
+    _make_patches(tmp_path, ["1_0", "10_0", "10_1", "10_2", "10_3", "10_4"])
+    build_test_dataset(dataset_dir=str(tmp_path), dataset_no=2)
 
-    was_cut, cut_segments = cut_150_degree(segments)
-    assert was_cut
-    assert cut_segments.shape == (4, 4)
-    assert np.all(cut_segments[0, :] == [0, 0, 0, 0])
-    assert np.all(cut_segments[1, :] == [0, 1, 0, 0])
-    assert np.all(cut_segments[2, :] == [1, 1, 1, 0])
-    assert np.all(cut_segments[3, :] == [1, 2, 1, 0])
-
-    # Define a segment with all angles greater than 150 degrees
-    segments = np.array(
-        [
-            [0, 0, 0, 0],
-            [0, 1, 0, 0],
-            [0, 2, 0, 0],
-            [0, 3, 0, 0],
-        ]
-    )
-
-    was_cut, cut_segments = cut_150_degree(segments)
-    assert not was_cut
-    assert cut_segments.shape == segments.shape
-    assert np.all(cut_segments == segments)
+    assert _list(tmp_path, "test", "imgs") == ["1_0.mrc"]

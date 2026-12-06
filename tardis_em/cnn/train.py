@@ -121,7 +121,11 @@ def train_cnn(
         logger.info(f"Loading checkpoint from: {checkpoint}")
         save_train = torch.load(checkpoint, map_location=device, weights_only=False)
         if "model_struct_dict" in save_train.keys():
+            # Keep the training pixel size given for this run
+            train_px = (model_structure or {}).get("train_px")
             model_structure = save_train["model_struct_dict"]
+            if train_px is not None:
+                model_structure["train_px"] = train_px
             logger.debug("Model structure loaded from checkpoint")
 
     model_structure = check_model_dict(model_structure)

@@ -168,5 +168,7 @@ def check_model_dict(model_dict: dict) -> dict:
             new_dict["attn_features"] = value
         if key.endswith("group"):
             new_dict["num_group"] = value
+        if key == "train_px":  # pixel size in Å the model was trained at
+            new_dict["train_px"] = value
 
     return new_dict

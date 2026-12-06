@@ -50,7 +50,9 @@ warnings.simplefilter("ignore", UserWarning)
     "--normalize_px",
     default=None,
     type=float,
-    help="Normalize pixel size values do given resolution .",
+    help="Pixel size in [A] the image is rescaled to before the CNN. "
+    "Default: the pixel size stored in the CNN checkpoint, "
+    "otherwise 25 [A]. Use 0 to keep the image pixel size.",
     show_default=True,
 )
 @click.option(

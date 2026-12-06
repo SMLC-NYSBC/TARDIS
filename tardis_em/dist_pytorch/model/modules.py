@@ -1095,7 +1095,6 @@ class GeluFeedForward(nn.Module):
         return x
 
 
-@torch.jit.script
 def gelu(x: torch.Tensor) -> torch.Tensor:
     """
     Applies the Gaussian Error Linear Unit (GELU) activation function on the
@@ -1111,4 +1110,4 @@ def gelu(x: torch.Tensor) -> torch.Tensor:
         as the input tensor.
     :rtype: torch.Tensor
     """
-    return x * 0.5 * (1.0 + torch.erf(x / sqrt(2)))
+    return F.gelu(x)

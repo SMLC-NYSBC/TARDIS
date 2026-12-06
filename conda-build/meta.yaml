@@ -14,13 +14,13 @@ build:
 requirements:
     host:
         - pip
-        - python>=3.10,<3.12
+        - python>=3.14
     build:
-        - python>=3.10,<3.12
+        - python>=3.14
         - pip
         - setuptools
     run:
-        - python>=3.10, <3.12
+        - python>=3.14
         - pytorch>=2.0.0
         - numpy>=2.0.0
         - pandas>=2.2.0

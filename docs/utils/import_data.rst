@@ -7,6 +7,11 @@ Import data formats
 
 .. automodule:: tardis_em.utils.load_data
 
+Amira files
+-----------
+
+.. automodule:: tardis_em_analysis.amira
+
 
 Export data formats
 ===================

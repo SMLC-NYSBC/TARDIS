@@ -7,7 +7,6 @@
 #  Robert Kiewisz, Tristan Bepler                                     #
 #  MIT License 2021 - 2025                                            #
 #######################################################################
-import codecs
 import logging
 import time
 from datetime import datetime
@@ -111,6 +110,7 @@ class NumpyToAmira:
                     "tardis_em/utils/export_data.py",
                     "Expected list of np.ndarrays!",
                 )
+            coord = list(coord)
 
             # Remove single point filaments
             for idx, i in enumerate(coord):
@@ -209,7 +209,7 @@ class NumpyToAmira:
             point = int(coord.shape[0])  # Total number of points
 
         # Save header
-        with codecs.open(file_dir, mode="w", encoding="utf-8") as f:
+        with open(file_dir, mode="w", encoding="utf-8", newline="") as f:
             for i in self.tardis_header:
                 f.write(i)
             f.write("\n")
@@ -330,7 +330,7 @@ class NumpyToAmira:
             point = int(coord.shape[0])  # Total number of points
 
         # Save header
-        with codecs.open(file_dir, mode="w", encoding="utf-8") as f:
+        with open(file_dir, mode="w", encoding="utf-8", newline="") as f:
             for i in self.tardis_header:
                 f.write(i)
             if history is not None:
@@ -437,7 +437,7 @@ class NumpyToAmira:
                 f"{file_dir} must be and .am file!",
             )
 
-        with codecs.open(file_dir, mode="a+", encoding="utf-8") as f:
+        with open(file_dir, mode="a+", encoding="utf-8", newline="") as f:
             f.write("\n")
 
             for i in data:
@@ -954,7 +954,7 @@ def to_am_streamed(
     """
     nz, ny, nx = shape
     am = _am_lattice_header(nz, ny, nx, pixel_size, header)
-    with codecs.open(file_dir, mode="w", encoding="utf-8") as f:
+    with open(file_dir, mode="w", encoding="utf-8", newline="") as f:
         for i in am:
             f.write(f"{i} \n")
     with open(file_dir, mode="ab") as out:
@@ -999,7 +999,7 @@ def to_am(
     nz, ny, nx = data.shape
     am = _am_lattice_header(nz, ny, nx, pixel_size, header)
 
-    with codecs.open(file_dir, mode="w", encoding="utf-8") as f:
+    with open(file_dir, mode="w", encoding="utf-8", newline="") as f:
         for i in am:
             f.write(f"{i} \n")
 

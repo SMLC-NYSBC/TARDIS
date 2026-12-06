@@ -16,6 +16,28 @@ from tardis_em.cnn.trainer import CNNTrainer
 from tardis_em.utils.trainer import BasicTrainer
 
 
+def test_mid_training_eval_with_few_batches(monkeypatch):
+    # Fewer than four batches per epoch used to divide by zero
+    trainer = BasicTrainer(
+        model=nn.Conv1d(1, 2, 3),
+        structure={},
+        device="cpu",
+        criterion=None,
+        optimizer=optim.Adam(nn.Conv1d(1, 2, 3).parameters(), 0.001),
+        lr_scheduler=False,
+        print_setting=(),
+        training_DataLoader=[0, 1],
+        checkpoint_name="test",
+    )
+    calls = []
+    monkeypatch.setattr(trainer, "_validate", lambda: calls.append("validate"))
+    monkeypatch.setattr(trainer, "_update_epoch_desc", lambda: None)
+    monkeypatch.setattr(trainer, "_save_metric", lambda: None)
+
+    trainer._mid_training_eval(idx=1)
+    assert calls == ["validate"]
+
+
 def test_trainer_init():
     BasicTrainer(
         model=nn.Conv1d(1, 2, 3),

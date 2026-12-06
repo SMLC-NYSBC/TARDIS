@@ -20,6 +20,7 @@ from torch.utils.data import DataLoader
 from tardis_em.cnn.datasets.build_dataset import build_train_dataset
 from tardis_em.cnn.datasets.dataloader import CNNDataset
 from tardis_em.cnn.train import train_cnn
+from tardis_em.cnn.utils.utils import check_model_dict
 from tardis_em.utils.dataset import build_test_dataset
 from tardis_em.utils.device import get_device
 from tardis_em.utils.errors import TardisError
@@ -51,7 +52,8 @@ from tardis_em._version import version
     "--pixel_size",
     default=None,
     type=float,
-    help="Pixel size in [A] to which all images are resize.",
+    help="Pixel size in [A] to which all images are resize. It is stored in the "
+    "checkpoint, and prediction rescales images to it by default.",
     show_default=True,
 )
 @click.option(
@@ -321,6 +323,17 @@ def main(
 
     """Build training and test dataset 2D/3D"""
     if not test_click:
+        for name, img_dir in (("train", TRAIN_IMAGE_DIR), ("test", TEST_IMAGE_DIR)):
+            if not [f for f in listdir(img_dir) if f.endswith(IMG_FORMAT)]:
+                TardisError(
+                    "100",
+                    "tardis_em/train_cnn.py",
+                    f"No {name} patches in {img_dir}. Too few patches were built: "
+                    "use a smaller patch size (-ps), check that the masks are not "
+                    "empty, and see log.csv in the dataset folder.",
+                    warning_b=False,
+                )
+
         train_DL = DataLoader(
             dataset=CNNDataset(
                 img_dir=TRAIN_IMAGE_DIR,
@@ -382,9 +395,26 @@ def main(
             "num_group": 8,
             "prediction": False,
         }
+    if pixel_size is not None:
+        model_dict["train_px"] = pixel_size
 
     """Run Training loop"""
     if not test_click:
+        # The network dimension (2 or 3 in -cs) must match the training patches
+        components = check_model_dict(model_dict)["layer_components"]
+        cnn_dim = 3 if "3" in components else 2
+        patch_dim = train_DL.dataset[0][0].ndim - 1  # first axis is the channel
+        if cnn_dim != patch_dim:
+            TardisError(
+                "143",
+                "tardis_em/train_cnn.py",
+                f"The training patches are {patch_dim}D, but the CNN structure "
+                f"'{components}' builds a {cnn_dim}D network. The first character "
+                "of -cs sets the dimension: use 3gcl for 3D data or 2gcl for 2D "
+                "images.",
+                warning_b=False,
+            )
+
         train_cnn(
             train_dataloader=train_DL,
             test_dataloader=test_DL,

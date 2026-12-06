@@ -9,6 +9,7 @@
 #######################################################################
 
 from os.path import join
+from shutil import copyfile
 
 import numpy as np
 import torch
@@ -45,6 +46,20 @@ def test_dataloader():
     assert img.min() >= -1 and img.max() <= 255
     assert torch.sum(img) != 0
     assert isinstance(idx, str) is True
+
+
+def test_dataloader_single_patch(tmp_path):
+    # A folder with a single patch used to fail with IndexError
+    dir_ = "./tests/test_data/data_loader/cnn/test/"
+    for sub, name in (("imgs", "4_0_55_98_25.tif"), ("masks", "4_0_55_98_25_mask.tif")):
+        (tmp_path / sub).mkdir()
+        copyfile(join(dir_, sub, name), tmp_path / sub / name)
+
+    dataset = CNNDataset(img_dir=tmp_path / "imgs", mask_dir=tmp_path / "masks")
+    assert len(dataset) == 1
+
+    img, mask = dataset.__getitem__(0)
+    assert img.shape == (1, 64, 64, 64) and mask.shape == (1, 64, 64, 64)
 
 
 def test_normalization():
