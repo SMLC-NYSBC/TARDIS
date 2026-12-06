@@ -378,7 +378,8 @@ class BasicTrainer:
         :type idx: int
         :return: None
         """
-        if idx % (len(self.training_DataLoader) // 4) == 0:
+        # Validate four times per epoch; every batch if there are fewer than four
+        if idx % max(1, len(self.training_DataLoader) // 4) == 0:
             if idx != 0 or self.id != 0:  # do not compute at trainer initialization
                 # Do not validate at first idx and last 10%
                 if idx != 0 and idx <= int(len(self.training_DataLoader) * 0.75):

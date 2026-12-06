@@ -2,7 +2,7 @@
 torch>2.0.0
 numpy>=2.0.0
 pandas>=2.2.0
-tardis_em_analysis>=0.3.25
+tardis_em_analysis>=0.3.26
 
 # Image loading/export library
 tifffile
@@ -16,6 +16,9 @@ opencv-python>=4.12.0.0
 
 # External file format reader
 plyfile>=0.9
+
+# Plots
+matplotlib
 
 # Other
 requests>=2.31.0

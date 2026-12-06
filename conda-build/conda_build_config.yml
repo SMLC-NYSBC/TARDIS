@@ -1,7 +1,7 @@
 name: conda-publish-env
 numpy: 2.0.0
 dependencies:
-    - python>=3.10, <3.12
+    - python>=3.14
     - pytorch>=2.0.0
     - numpy>=2.0.0
     - pandas>=2.2.0

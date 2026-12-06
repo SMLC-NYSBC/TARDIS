@@ -1,13 +1,12 @@
 name: conda-publish-env
 python:
-  - 3.10
-  - 3.11
+  - 3.14
 channels:
   - conda-forge
   - defaults
   - open3d-admin
 dependencies:
-    - python>=3.10, <3.12
+    - python>=3.14
     - pytorch>=2.0.0
     - numpy>=2.0.0
     - pandas>=2.2.0

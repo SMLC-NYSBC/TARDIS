@@ -167,34 +167,33 @@ def build_test_dataset(dataset_dir: str, dataset_no: int, stanford=False):
     image_list = [i for i in image_list if i.endswith((".tif", ".mrc"))]
 
     if len(image_list) < 1000:
-        # Get list of dataset
-        images = []
-        for i in range(dataset_no):
-            df_imgs = [img for img in image_list if img.startswith(f"{i}")]
-            images.append(df_imgs)
-
-        # For each image select 20% random patches
-        images = [
-            i
-            for id_, i in enumerate(images)
-            if id_ in random.sample(range(0, len(images)), int(len(images) // 5))
+        # Patch names start with "<image number>_"; group the patches by image
+        groups = [
+            [img for img in image_list if img.startswith(f"{i}_")]
+            for i in range(dataset_no)
         ]
+        groups = [g for g in groups if g]
+        if not groups and image_list:
+            groups = [image_list]
 
-        for i in images:
-            list_move = []
-            for j in random.sample(range(0, len(i) - 1), 4 if len(i) > 10 else 0):
-                list_move.append(i[j])
+        # From 20% of the images (at least one), move 20% of their patches (at
+        # least one, at most four), and keep at least one patch for training
+        list_move = []
+        if groups:
+            for g in random.sample(groups, max(1, len(groups) // 5)):
+                list_move += random.sample(g, min(4, max(1, len(g) // 5)))
+        list_move = list_move[: max(0, len(image_list) - 1)]
 
-            for j in list_move:
-                shutil.move(
-                    join(dataset_dir, "train", "imgs", j),
-                    join(dataset_dir, "test", "imgs", j),
-                )
+        for j in list_move:
+            shutil.move(
+                join(dataset_dir, "train", "imgs", j),
+                join(dataset_dir, "test", "imgs", j),
+            )
 
-                shutil.move(
-                    join(dataset_dir, "train", "masks", j[:-4] + "_mask" + j[-4:]),
-                    join(dataset_dir, "test", "masks", j[:-4] + "_mask" + j[-4:]),
-                )
+            shutil.move(
+                join(dataset_dir, "train", "masks", j[:-4] + "_mask" + j[-4:]),
+                join(dataset_dir, "test", "masks", j[:-4] + "_mask" + j[-4:]),
+            )
     else:
         if len(image_list) > 62500:
             images = random.sample(range(0, len(image_list)), 1000)

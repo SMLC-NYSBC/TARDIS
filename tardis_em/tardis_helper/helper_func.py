@@ -13,6 +13,7 @@ import os
 from os.path import join
 import tardis_em.utils.load_data as Loader
 import tardis_em.utils.export_data as Exporter
+from tardis_em_analysis.amira import ImportDataFromAmira
 import tifffile.tifffile as tiff
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ def tardis_helper(func: str, dir_s=None, px: float = None):
                 )
             elif function[0] == "am":
                 try:
-                    am_import = Loader.ImportDataFromAmira(os.path.join(dir_s, i))
+                    am_import = ImportDataFromAmira(os.path.join(dir_s, i))
                     if am_import is not None:
                         am_import = am_import.get_segmented_points()
                 except:

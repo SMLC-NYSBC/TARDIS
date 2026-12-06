@@ -72,15 +72,15 @@ class SimpleNormalize:
         if x.dtype == np.uint8:
             x = x / 255
         elif x.dtype == np.int8:
-            x = (x + 128) / 255
+            x = (x.astype(np.float64) + 128) / 255
         elif x.dtype == np.uint16:
             x = x / 65535
         elif x.dtype == np.int16:
-            x = (x + 32768) / 65535
+            x = (x.astype(np.float64) + 32768) / 65535
         elif x.dtype == np.uint32:
             x = x / 4294967295
         else:
-            x = (x + 2147483648) / 4294967295
+            x = (x.astype(np.float64) + 2147483648) / 4294967295
 
         return x.astype(np.float32)
 

@@ -14,7 +14,7 @@ import tifffile.tifffile as tiff
 from sklearn.neighbors import KDTree, NearestNeighbors
 
 from tardis_em.utils.errors import TardisError
-from tardis_em.utils.load_data import ImportDataFromAmira
+from tardis_em_analysis.amira import ImportDataFromAmira
 from tardis_em.utils.normalization import RescaleNormalize, SimpleNormalize
 
 

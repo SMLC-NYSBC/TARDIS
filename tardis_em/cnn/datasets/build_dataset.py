@@ -17,9 +17,10 @@ import numpy as np
 from tardis_em.cnn.data_processing.draw_mask import draw_instances
 from tardis_em.cnn.data_processing.trim import trim_with_stride
 from tardis_em.utils.errors import TardisError
-from tardis_em.utils.load_data import ImportDataFromAmira, load_image
+from tardis_em.utils.load_data import load_image
 from tardis_em.utils.logo import print_progress_bar, TardisLogo
 from tardis_em.utils.normalization import RescaleNormalize, MeanStdNormalize
+from tardis_em_analysis.amira import ImportDataFromAmira
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +251,7 @@ def build_train_dataset(
                 mask[-1:, :] = 0
                 mask[:, -1:] = 0
             else:
-                mask[:, 1, :] = 0
+                mask[:, :1, :] = 0
                 mask[:, -1:, :] = 0
                 mask[..., :1] = 0
                 mask[..., -1:] = 0
@@ -299,7 +300,7 @@ def build_train_dataset(
             trim_size_xy=trim_xy,
             trim_size_z=trim_z,
             clean_empty=clean_empty,
-            keep_if=10 if image.ndim() == 3 else 100,
+            keep_if=10 if image.ndim == 3 else 100,
             output=join(dataset_dir, "train"),
             image_counter=img_counter,
             log=True,

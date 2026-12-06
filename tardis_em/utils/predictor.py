@@ -12,7 +12,7 @@ import sys
 import time
 from datetime import datetime
 from os import listdir, getcwd, mkdir
-from os.path import isdir, isfile, join, expanduser
+from os.path import basename, isdir, isfile, join, expanduser
 from typing import Optional, Union
 import platform
 import logging
@@ -41,7 +41,7 @@ from tardis_em.utils.aws import get_weights_aws, get_all_version_aws
 from tardis_em.utils.device import get_device
 from tardis_em.utils.errors import TardisError
 from tardis_em.utils.export_data import NumpyToAmira, to_am, to_mrc, to_stl
-from tardis_em.utils.load_data import load_am, ImportDataFromAmira, load_image
+from tardis_em.utils.load_data import load_image
 from tardis_em.utils.logo import print_progress_bar, TardisLogo
 from tardis_em.utils.normalization import (
     MeanStdNormalize,
@@ -57,6 +57,7 @@ from tardis_em_analysis.spatial_graph_utils import (
 )
 from tardis_em_analysis.filament_utils import sort_by_length, resample_filament
 from tardis_em_analysis.geometry_metrics import length_list
+from tardis_em_analysis.amira import ImportDataFromAmira, load_am
 from tardis_em._version import version
 
 # try:
@@ -72,6 +73,38 @@ if torch.cuda.is_available():
     torch.backends.cudnn.benchmark = True
 
 logger = logging.getLogger(__name__)
+
+# Default pixel size in Å images are rescaled to before the CNN, per structure.
+# Structures not listed are not rescaled.
+DEFAULT_NORMALIZE_PX = {
+    "Actin": 15,
+    "Microtubule": 25,
+    "Microtubule_tirf": 25,
+    "Membrane2D": 15,
+    "Membrane": 15,
+}
+
+
+def resolve_normalize_px(
+    user_px: Optional[float], train_px: Optional[float], default_px: Optional[float]
+) -> Optional[float]:
+    """
+    Pixel size in Å an image is rescaled to before the CNN; None means no rescaling.
+
+    The user's value comes first, and 0 turns rescaling off. Without it, use the
+    pixel size the CNN checkpoint was trained at, and otherwise the default for
+    the predicted structure.
+
+    :param user_px: Pixel size given by the user, or None if not given.
+    :param train_px: Pixel size stored in the CNN checkpoint, or None.
+    :param default_px: Default pixel size for the structure, or None.
+    :return: Pixel size to rescale to, or None for no rescaling.
+    """
+    if user_px is not None:
+        return None if user_px == 0.0 else user_px
+    if train_px is not None:
+        return train_px
+    return default_px
 
 
 class GeneralPredictor:
@@ -141,7 +174,9 @@ class GeneralPredictor:
         :param checkpoint: Optional, list of checkpoints for loading model weights.
         :param model_version: Optional, model version identifier.
         :param correct_px: Optional, value to correct pixel dimensions if needed.
-        :param normalize_px: Optional, value to normalize pixel dimensions if required.
+        :param normalize_px: Optional, pixel size in Å images are rescaled to before
+            the CNN. None uses the pixel size stored in the CNN checkpoint, otherwise
+            the default for the structure; 0 turns rescaling off.
         :param amira_prefix: Optional, prefix for Amira file formats.
         :param filter_by_length: Optional, specifies filter to exclude segments of short lengths.
         :param connect_splines: Optional, parameter for connecting splines at close distances.
@@ -548,20 +583,6 @@ class GeneralPredictor:
         :type NN: str
         """
         if NN in ["Actin", "Microtubule", "Microtubule_tirf"]:
-            # None - default value
-            # 0.0 - Do not normalize
-            # > 0 - normalzie to specific A resolution
-            if self.normalize_px is None:
-                self.normalize_px = 25
-            elif self.normalize_px == 0.0:
-                self.normalize_px = None
-
-            if NN == "Actin" and self.normalize_px is not None:
-                if self.normalize_px == 0.0:
-                    self.normalize_px = None
-                else:
-                    self.normalize_px = 15
-
             # Build CNN network with loaded pre-trained weights
             if not self.binary_mask:
                 if NN in ["Actin", "Microtubule"]:
@@ -603,14 +624,6 @@ class GeneralPredictor:
                     local_only=self.local_only,
                 )
         elif NN in ["Membrane2D", "Membrane"]:
-            # None - default value
-            # 0.0 - Do not normalize
-            # > 0 - normalzie to specific A resolution
-            if self.normalize_px is None:
-                self.normalize_px = 15
-            elif self.normalize_px == 0.0:
-                self.normalize_px = None
-
             # Build CNN network with loaded pre-trained weights
             if NN == "Membrane2D":
                 if not self.binary_mask:
@@ -695,6 +708,12 @@ class GeneralPredictor:
                         device=self.device,
                         local_only=self.local_only,
                     )
+
+        self.normalize_px = resolve_normalize_px(
+            user_px=self.normalize_px,
+            train_px=None if self.cnn is None else self.cnn.train_px,
+            default_px=DEFAULT_NORMALIZE_PX.get(NN),
+        )
 
     def load_data(self, id_name: Union[str, np.ndarray]):
         """
@@ -1775,6 +1794,7 @@ class GeneralPredictor:
         self.get_file_list()
 
         semantic_output, instance_output, instance_filter_output = [], [], []
+        no_semantic = []  # files in which the CNN found nothing
         for id_, i in enumerate(self.predict_list):
             start_predict = time.time()
 
@@ -1850,8 +1870,10 @@ class GeneralPredictor:
                 ):
                     if len(pd.unique(self.image.flatten())) == 1:
                         self.image = None
+                        no_semantic.append(i)
                         self.log_prediction.append(
-                            f"Semantic prediction: No semantic detected."
+                            f"Semantic prediction: No semantic detected. No voxel "
+                            f"reached the CNN threshold {self.cnn_threshold}."
                         )
                     else:
                         end_predict = time.time()
@@ -2007,6 +2029,9 @@ class GeneralPredictor:
                 + " min"
             )
 
+        if no_semantic:
+            self._warn_no_semantic(no_semantic)
+
         """Optional return"""
         if self.output_format.startswith("return"):
             if self.output_format.endswith("return"):
@@ -2014,6 +2039,32 @@ class GeneralPredictor:
             return semantic_output
         else:
             return
+
+    def _warn_no_semantic(self, files: list):
+        """
+        Warn, after all files are processed, that the CNN found nothing in some files.
+
+        The progress display redraws the screen, so the warning is shown once at the
+        end. It suggests how to check the probability map and the pixel sizes.
+
+        :param files: Names of the files in which no voxel reached the CNN threshold.
+        """
+        names = [basename(str(f)) for f in files]
+        shown = ", ".join(names[:5])
+        if len(names) > 5:
+            shown += f" and {len(names) - 5} more"
+        TardisError(
+            id_="115",
+            py="tardis_em/utils/predictor.py",
+            desc=f"No structure found in {len(files)} file(s): {shown}. No voxel of "
+            f"the CNN prediction reached the threshold {self.cnn_threshold}, so no "
+            "output was saved. To check, run again with -ct 0 to save the "
+            "probability map, and see 'Image pixel size' and 'Image scaled to' in "
+            "prediction_log.txt. A model trained at another pixel size needs "
+            "-norm_px set to that size; -norm_px 0 keeps the image pixel size, and "
+            "-px corrects a wrong pixel size in the file header.",
+            warning_b=True,
+        )
 
 
 class Predictor:
@@ -2096,6 +2147,7 @@ class Predictor:
 
         self.device = device
         self.img_size = img_size
+        self.train_px = None  # pixel size in Å the CNN was trained at, if stored
 
         msg = "Missing network weights or network name!"
         if self.logo:
@@ -2137,6 +2189,7 @@ class Predictor:
                 from tardis_em.cnn.utils.utils import check_model_dict
 
             model_structure = check_model_dict(weights["model_struct_dict"])
+            self.train_px = model_structure.get("train_px")
 
             if network is not None:
                 self.network = network

@@ -30,7 +30,7 @@ def trim_with_stride(
     image_counter: int,
     scale: list,
     clean_empty=True,
-    keep_if=0.01,
+    keep_if=10,
     stride=25,
     mask: Optional[np.ndarray] = None,
     log=True,

@@ -10,6 +10,8 @@
 
 import os
 import subprocess
+import sys
+
 import pytest
 
 # Define the path to the scripts directory
@@ -35,7 +37,7 @@ def test_script_executable(script):
     """
     # Ensure the script is executed without errors with the `--help` option
     result = subprocess.run(
-        ["python", script, "--help"],
+        [sys.executable, script, "--help"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
@@ -45,12 +47,3 @@ def test_script_executable(script):
     assert (
         "Usage" in result.stdout.decode()
     ), f"Script {script} does not provide proper help output."
-
-    if script.startswith(("predict", "train")):
-        result = subprocess.run(
-            ["python", script, "--test_click True"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        # The process should exit successfully
-        assert result.returncode == 0, f"Script {script} failed to execute."

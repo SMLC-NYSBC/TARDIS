@@ -1,5 +1,75 @@
 # History
 <details open>
+    <summary><b>0.3.37 (2026-12-05)</b></summary>
+
+* **General changes:**
+  * *General*:
+    * TARDIS-em now requires Python 3.14 or newer. Python 3.10 to 3.13 are no longer
+      supported.
+    * Requires `tardis_em_analysis` 0.3.26 or newer.
+    * Added `matplotlib` to the requirements. `tardis_vis` imports it, but it was
+      missing, so `tardis_vis` failed on a clean install.
+    * The Docker image uses Python 3.14 and PyTorch from PyPI, built for CUDA 13. GPU
+      hosts need NVIDIA driver 580 or newer.
+    * Tests for `tardis_em_analysis` functions moved to the `tardis_em_analysis`
+      repository.
+    * The Amira readers (`ImportDataFromAmira`, `load_am` and `load_am_surf`) moved to
+      `tardis_em_analysis.amira`. Scripts that import them from
+      `tardis_em.utils.load_data` must import them from `tardis_em_analysis.amira`.
+    * Removed the empty `fiber_analysis.py` script.
+  * *Bugfixes*:
+    * Fixed loading of 8-bit Amira images (`byte` and `sbyte`), broken since 0.3.20.
+      Every image was shifted by one voxel along x: the first voxel was lost and the
+      last voxel held the newline that ends the file. Images written by TARDIS-em
+      itself were affected too. `load_am` now reads the data from the `@1` line, which
+      may end with spaces, as in files written by `to_am`. Results on 8-bit Amira
+      images can move by one pixel compared with 0.3.20 to 0.3.36.
+    * 2D Amira images load as 2D again (broken since 0.3.20), so prediction uses the
+      2D path for them.
+    * `export_amira` now accepts a tuple of arrays, as its documentation says.
+    * Fixed `SimpleNormalize` for `int8`, `int16` and `int32` images, which failed
+      with an overflow error under NumPy 2.
+    * Amira and CSV export use `open` instead of `codecs.open`, which is deprecated in
+      Python 3.14. The written files are unchanged.
+
+* **CNN module changes:**
+  * *General*:
+    * Checkpoints from `tardis_cnn_train` store the pixel size given with `-px`.
+      Prediction rescales images to it by default, so a custom model runs at the pixel
+      size it was trained at.
+    * `-norm_px` in all prediction scripts: a given value is used, and 0 keeps the
+      image pixel size. Without it, images are rescaled to the pixel size stored in the
+      checkpoint, otherwise to the default for the structure (15 Å for actin and
+      membranes, 25 Å for microtubules, no rescaling for `tardis_predict`).
+    * When the CNN finds nothing in a file, a warning at the end of the run names the
+      file and explains how to check the probability map and the pixel sizes. Before,
+      the file was skipped with only a note in `prediction_log.txt`.
+    * `tardis_cnn_train` stops with a clear message when `-cs` builds a 2D network for
+      3D patches or the reverse, or when the train or test set is empty.
+  * *Bugfixes*:
+    * Fixed building CNN training datasets, which always failed with
+      `TypeError: 'int' object is not callable` since 0.3.11.
+    * `tardis_actin` ignored `-norm_px` values other than 0 and always rescaled images
+      to 15 Å.
+    * `-norm_px 0` now turns rescaling off in `tardis_predict` too; before, it was used
+      as a pixel size of 0.
+    * The test set built by `tardis_cnn_train` could be empty for small datasets (fewer
+      than 5 images, or 10 or fewer patches per image), and training then failed with
+      `IndexError`. At least one patch now goes to the test set, a folder with a single
+      patch no longer fails, and patches of image 1 no longer mix with those of images
+      10 to 19.
+    * Training failed with `ZeroDivisionError` when an epoch had fewer than 4 batches.
+    * Borders of 3D training masks cleared the second row instead of the first.
+
+* **DIST module changes:**
+  * *General*:
+    * `gelu` no longer uses `torch.jit.script`, which PyTorch does not support on
+      Python 3.14 and newer. It now calls `torch.nn.functional.gelu`, the same function;
+      results differ only by float32 rounding.
+
+</details>
+
+<details>
     <summary><b>0.3.36 (2026-09-30)</b></summary>
 
 * **DIST module changes:**
